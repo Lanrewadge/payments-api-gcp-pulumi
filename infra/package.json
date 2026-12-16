@@ -1,0 +1,21 @@
+{
+  "name": "fintech-ledger-infra",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Pulumi program for the ledger API on GCP",
+  "main": "index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "tsc -p tsconfig.test.json && node --test bin/tests/infra.test.js"
+  },
+  "dependencies": {
+    "@pulumi/docker-build": "^0.0.23",
+    "@pulumi/gcp": "^10.6.0",
+    "@pulumi/pulumi": "^3.281.0",
+    "@pulumi/random": "^4.21.6"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^5.9.3"
+  }
+}

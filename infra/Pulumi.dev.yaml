@@ -1,0 +1,5 @@
+config:
+  gcp:region: europe-west1
+  fintech-ledger:dbTier: db-f1-micro
+  fintech-ledger:deletionProtection: "false"
+  fintech-ledger:allowUnauthenticated: "false"

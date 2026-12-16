@@ -1,0 +1,54 @@
+# Build -> Test -> Docker -> Pulumi. Repository variables: GCP_PROJECT_ID, GCP_REGION, GCP_WIF_PROVIDER_BITBUCKET, GCP_DEPLOYER_SA, PULUMI_ACCESS_TOKEN (secured)
+image: maven:3.9-eclipse-temurin-25
+
+definitions:
+  caches:
+    infra-node: infra/node_modules
+  services:
+    docker:
+      memory: 3072
+  steps:
+    - step: &test-api
+        name: Test API (JUnit + Testcontainers)
+        size: 2x
+        services: [docker]
+        caches: [maven]
+        script:
+          - export TESTCONTAINERS_RYUK_DISABLED=true
+          - cd app && ./mvnw -B -ntp verify
+    - step: &test-infra
+        name: Test infrastructure (Pulumi type-check and unit tests)
+        image: node:22
+        caches: [infra-node]
+        script:
+          - cd infra && npm ci && npm run typecheck && npm test
+    - step: &deploy
+        name: Build and push image (commit SHA) and pulumi up
+        image: pulumi/pulumi-nodejs:3.281.0
+        size: 2x
+        oidc: true
+        services: [docker]
+        deployment: dev
+        script:
+          - bash scripts/bitbucket-gcp-credentials.sh /tmp/gcp-credentials.json
+          - export GOOGLE_APPLICATION_CREDENTIALS=/tmp/gcp-credentials.json
+          - cd infra && npm ci
+          - pulumi stack select --create "${PULUMI_STACK:-dev}"
+          - pulumi config set gcp:project "$GCP_PROJECT_ID"
+          - pulumi config set gcp:region "${GCP_REGION:-europe-west1}"
+          - pulumi config set imageTag "$BITBUCKET_COMMIT"
+          - pulumi up --yes --diff
+          - pulumi stack output url
+
+pipelines:
+  pull-requests:
+    "**":
+      - parallel:
+          - step: *test-api
+          - step: *test-infra
+  branches:
+    main:
+      - parallel:
+          - step: *test-api
+          - step: *test-infra
+      - step: *deploy

@@ -1,0 +1,6 @@
+name: fintech-ledger
+description: Double-entry ledger API on Cloud Run + Cloud SQL (PostgreSQL), Secret Manager and Artifact Registry
+runtime:
+  name: nodejs
+  options:
+    typescript: true

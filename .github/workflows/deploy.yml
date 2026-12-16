@@ -1,0 +1,89 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ vars.PULUMI_STACK || 'dev' }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: mvn verify
+    if: vars.GCP_PROJECT_ID != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - working-directory: app
+        run: ./mvnw -B -ntp verify
+
+  deploy:
+    name: Build and push image (commit SHA), pulumi up, smoke test
+    needs: test
+    # Skipped until the GCP variables from the README are set on the repository
+    if: vars.GCP_PROJECT_ID != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
+      PULUMI_STACK: ${{ vars.PULUMI_STACK || 'dev' }}
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      GCP_REGION: ${{ vars.GCP_REGION || 'europe-west1' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: infra/package-lock.json
+
+      - name: Authenticate to GCP (Workload Identity Federation, no keys)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SA }}
+
+      - uses: pulumi/actions@v6
+
+      - name: Pulumi up (builds ./app, pushes ledger-api:<sha> to Artifact Registry, deploys Cloud Run)
+        id: up
+        working-directory: infra
+        run: |
+          npm ci
+          pulumi stack select --create "$PULUMI_STACK"
+          pulumi config set gcp:project "$GCP_PROJECT_ID"
+          pulumi config set gcp:region "$GCP_REGION"
+          pulumi config set imageTag "$GITHUB_SHA"
+          pulumi up --yes --diff
+          echo "url=$(pulumi stack output url)" >> "$GITHUB_OUTPUT"
+
+      - name: Get an identity token for the private service
+        id: invoker
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SA }}
+          token_format: id_token
+          id_token_audience: ${{ steps.up.outputs.url }}
+          id_token_include_email: true
+          create_credentials_file: false
+
+      - name: Smoke test the deployed API
+        env:
+          AUTH_TOKEN: ${{ steps.invoker.outputs.id_token }}
+          API_URL: ${{ steps.up.outputs.url }}
+        run: bash scripts/smoke-test.sh "$API_URL"
