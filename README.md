@@ -13,6 +13,21 @@ flowchart LR
   CR -- /cloudsql unix socket --> SQL
   CR -- secretKeyRef --> SM
   Client -- IAM-authenticated HTTPS --> CR
+
+  classDef ci fill:#2088FF,stroke:#0b4fa8,color:#fff
+  classDef iac fill:#7B42BC,stroke:#4b2275,color:#fff
+  classDef app fill:#00C853,stroke:#00843a,color:#fff
+  classDef data fill:#FF9800,stroke:#b36b00,color:#fff
+  classDef sec fill:#E53935,stroke:#8e1c1a,color:#fff
+  classDef cloud fill:#FFD600,stroke:#a68b00,color:#000
+  classDef user fill:#455A64,stroke:#263238,color:#fff
+  class CI ci
+  class P iac
+  class CR,AR app
+  class SQL data
+  class SM sec
+  class GCP cloud
+  class Client user
 ```
 
 ## The API
